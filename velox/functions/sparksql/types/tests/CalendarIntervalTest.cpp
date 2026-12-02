@@ -16,12 +16,18 @@
 
 #include <gtest/gtest.h>
 
+#include "velox/common/base/tests/GTestUtils.h"
 #include "velox/functions/sparksql/types/CalendarInterval.h"
 #include "velox/type/Type.h"
 
 namespace facebook::velox {
 
-class CalendarIntervalTest : public ::testing::Test {};
+class CalendarIntervalTest : public ::testing::Test {
+ protected:
+  static void SetUpTestSuite() {
+    registerCalendarIntervalType();
+  }
+};
 
 // --- Pack/Unpack round-trip tests ---
 
@@ -179,7 +185,7 @@ TEST_F(CalendarIntervalTest, typeSerde) {
   Type::registerSerDe();
   auto type = CALENDAR_INTERVAL();
   auto serialized = type->serialize();
-  EXPECT_EQ(serialized["name"], "CalendarIntervalType");
+  EXPECT_EQ(serialized["name"], "Type");
   auto deserialized = ISerializable::deserialize<Type>(serialized);
   EXPECT_TRUE(type->equivalent(*deserialized));
 }
@@ -192,10 +198,12 @@ TEST_F(CalendarIntervalTest, valueToString) {
   EXPECT_EQ(str, "1 years 2 months 5 days 1 hours 2 minutes 3 seconds");
 }
 
-TEST_F(CalendarIntervalTest, singletonBuiltInTypeLookup) {
+TEST_F(CalendarIntervalTest, customTypeLookup) {
   auto type = getType("INTERVAL", {});
   ASSERT_NE(type, nullptr);
   EXPECT_TRUE(isCalendarIntervalType(type));
+  EXPECT_TRUE(customTypeExists("INTERVAL"));
+  VELOX_ASSERT_THROW(getType("INTERVAL", {TypeParameter(BIGINT())}), "");
 }
 
 } // namespace facebook::velox

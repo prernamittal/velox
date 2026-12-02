@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 #include "velox/expression/ConstantExpr.h"
-#include "velox/functions/sparksql/types/CalendarInterval.h"
 
 namespace facebook::velox::exec {
 
@@ -172,11 +171,14 @@ void appendSqlLiteral(
       [[fallthrough]];
     }
     case TypeKind::HUGEINT: {
-      if (isCalendarIntervalType(vector.type())) {
-        out << "INTERVAL '"
-            << vector.wrappedVector()->toString(vector.wrappedIndex(row))
-            << "'";
-        break;
+      if (vector.typeKind() == TypeKind::HUGEINT) {
+        const auto* values =
+            vector.wrappedVector()->as<SimpleVector<int128_t>>();
+        if (auto literal = vector.type()->valueToSql(
+                values->valueAt(vector.wrappedIndex(row)))) {
+          out << *literal;
+          break;
+        }
       }
       [[fallthrough]];
     }

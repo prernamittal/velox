@@ -98,7 +98,7 @@ TEST_F(HashTest, longDecimal) {
   EXPECT_EQ(hash<int128_t>(std::nullopt), 42);
 }
 
-// Spark: SELECT hash(make_interval(months, days, 0, 0, 0, 0, micros_as_secs))
+// Spark: SELECT hash(make_interval(0, months, 0, days, 0, 0, micros_as_secs))
 // Spark hashes CalendarInterval field-by-field:
 //   hashInt(months, hashInt(days, hashLong(microseconds, seed)))
 TEST_F(HashTest, calendarInterval) {

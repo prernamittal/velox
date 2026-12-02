@@ -24,6 +24,7 @@ velox_add_library(
 velox_link_libraries(velox_spark_query_config velox_config_property velox_core)
 
 add_subdirectory(specialforms)
+add_subdirectory(types)
 velox_add_library(
   velox_functions_spark_impl
   ArrayGetFunction.cpp
@@ -47,7 +48,6 @@ velox_add_library(
   In.cpp
   LastWin.cpp
   LeastGreatest.cpp
-  MakeInterval.cpp
   Map.cpp
   MapFromArrays.cpp
   MapFromEntries.cpp
@@ -102,6 +102,7 @@ velox_add_library(
   LastWin.h
   LeastGreatest.h
   LuhnCheckFunction.h
+  MakeInterval.h
   MakeTimestamp.h
   Map.h
   MapFromArrays.h
@@ -137,6 +138,7 @@ velox_link_libraries(
   velox_functions_lib
   velox_functions_prestosql_impl
   velox_functions_spark_specialforms
+  velox_spark_types
   velox_functions_util
   Folly::folly
   simdjson::simdjson

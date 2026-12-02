@@ -19,7 +19,6 @@
 #include "folly/json.h"
 #include "velox/common/base/BitUtil.h"
 #include "velox/common/encode/Base64.h"
-#include "velox/functions/sparksql/types/CalendarInterval.h"
 #include "velox/type/DecimalUtil.h"
 #include "velox/type/FloatingPointUtil.h"
 #include "velox/type/HugeInt.h"
@@ -272,13 +271,7 @@ std::string Variant::toString(const TypePtr& type) const {
       return str;
     }
     case TypeKind::HUGEINT: {
-      if (isCalendarIntervalType(type)) {
-        return CalendarInterval::unpack(value<TypeKind::HUGEINT>()).toString();
-      }
-      if (type->isLongDecimal()) {
-        return DecimalUtil::toString(value<TypeKind::HUGEINT>(), type);
-      }
-      return folly::to<std::string>(value<TypeKind::HUGEINT>());
+      return type->valueToString(value<TypeKind::HUGEINT>());
     }
     case TypeKind::TINYINT:
       [[fallthrough]];
@@ -491,18 +484,7 @@ std::string Variant::toJson(const Type& type) const {
       return target;
     }
     case TypeKind::HUGEINT: {
-      if (CALENDAR_INTERVAL()->equivalent(type)) {
-        std::string target;
-        folly::json::escapeString(
-            CalendarInterval::unpack(value<TypeKind::HUGEINT>()).toString(),
-            target,
-            getOpts());
-        return target;
-      }
-      if (type.isLongDecimal()) {
-        return DecimalUtil::toString(value<TypeKind::HUGEINT>(), type);
-      }
-      return folly::to<std::string>(value<TypeKind::HUGEINT>());
+      return type.valueToJson(value<TypeKind::HUGEINT>());
     }
     case TypeKind::TINYINT:
       [[fallthrough]];
@@ -628,16 +610,8 @@ std::string Variant::toJsonUnsafe(const TypePtr& type) const {
       return target;
     }
     case TypeKind::HUGEINT: {
-      if (type && isCalendarIntervalType(type)) {
-        std::string target;
-        folly::json::escapeString(
-            CalendarInterval::unpack(value<TypeKind::HUGEINT>()).toString(),
-            target,
-            getOpts());
-        return target;
-      }
-      if (type && type->isLongDecimal()) {
-        return DecimalUtil::toString(value<TypeKind::HUGEINT>(), type);
+      if (type) {
+        return type->valueToJson(value<TypeKind::HUGEINT>());
       }
       return folly::to<std::string>(value<TypeKind::HUGEINT>());
     }

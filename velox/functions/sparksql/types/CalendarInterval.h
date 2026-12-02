@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <string>
 
+#include "velox/type/SimpleFunctionTags.h"
 #include "velox/type/Type.h"
 
 namespace facebook::velox {
@@ -129,19 +130,34 @@ class CalendarIntervalType final : public HugeintType {
   }
 
   /// Formats a packed interval using Spark's interval representation.
-  std::string valueToString(int128_t value) const;
+  std::string hugeintValueToString(int128_t value) const override;
+
+  std::string valueToJson(int128_t value) const override;
+
+  std::optional<std::string> valueToSql(int128_t value) const override;
 
   folly::dynamic serialize() const override {
     folly::dynamic obj = folly::dynamic::object;
-    obj["name"] = "CalendarIntervalType";
+    obj["name"] = "Type";
     obj["type"] = name();
     return obj;
   }
-
-  static TypePtr deserialize(const folly::dynamic& /*obj*/) {
-    return CalendarIntervalType::get();
-  }
 };
+
+struct CalendarIntervalT {
+  using type = int128_t;
+  static constexpr const char* typeName = "interval";
+};
+
+using CalendarIntervalValue = CustomType<CalendarIntervalT>;
+
+/// Registers the Spark type, casts, and its UnsafeRow representation.
+void registerCalendarIntervalType();
+
+/// Explicitly enables the Arrow MonthDayNano mapping for Spark callers.
+/// Rejects values that cannot be represented without overflow or precision
+/// loss.
+void registerCalendarIntervalArrow();
 
 FOLLY_ALWAYS_INLINE std::shared_ptr<const CalendarIntervalType>
 CALENDAR_INTERVAL() {

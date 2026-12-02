@@ -137,7 +137,7 @@ TEST_F(MakeIntervalTest, allParameters) {
        makeFlatVector<int32_t>({4}),
        makeFlatVector<int32_t>({5}),
        makeFlatVector<int32_t>({6}),
-       makeFlatVector(std::vector<int64_t>{7890000}, DECIMAL(8, 6))});
+       makeFlatVector(std::vector<int64_t>{7890000}, DECIMAL(18, 6))});
   auto result =
       evaluateIntervalAt("make_interval(c0, c1, c2, c3, c4, c5, c6)", data);
   ASSERT_TRUE(result.has_value());
@@ -159,7 +159,7 @@ TEST_F(MakeIntervalTest, negativeValues) {
        makeFlatVector<int32_t>({-4}),
        makeFlatVector<int32_t>({-5}),
        makeFlatVector<int32_t>({-6}),
-       makeFlatVector(std::vector<int64_t>{-7500000}, DECIMAL(8, 6))});
+       makeFlatVector(std::vector<int64_t>{-7500000}, DECIMAL(18, 6))});
   auto result =
       evaluateIntervalAt("make_interval(c0, c1, c2, c3, c4, c5, c6)", data);
   ASSERT_TRUE(result.has_value());
@@ -173,7 +173,7 @@ TEST_F(MakeIntervalTest, negativeValues) {
 TEST_F(MakeIntervalTest, monthsOverflowReturnsNull) {
   // years = 178956971 → 178956971 * 12 = 2147483652 > INT32_MAX
   auto data = makeRowVector({makeFlatVector<int32_t>({178956971})});
-  auto result = evaluateIntervalAt("try(make_interval(c0))", data);
+  auto result = evaluateIntervalAt("make_interval(c0)", data);
   EXPECT_FALSE(result.has_value());
 }
 
@@ -183,24 +183,7 @@ TEST_F(MakeIntervalTest, daysOverflowReturnsNull) {
       {makeFlatVector<int32_t>({0}),
        makeFlatVector<int32_t>({0}),
        makeFlatVector<int32_t>({306783379})});
-  auto result = evaluateIntervalAt("try(make_interval(c0, c1, c2))", data);
-  EXPECT_FALSE(result.has_value());
-}
-
-TEST_F(MakeIntervalTest, microsOverflowReturnsNull) {
-  // hours = 1, secs = INT64_MAX → secsUnscaled + hoursMicros overflows.
-  auto data = makeRowVector(
-      {makeFlatVector<int32_t>({0}),
-       makeFlatVector<int32_t>({0}),
-       makeFlatVector<int32_t>({0}),
-       makeFlatVector<int32_t>({0}),
-       makeFlatVector<int32_t>({1}),
-       makeFlatVector<int32_t>({0}),
-       makeFlatVector(
-           std::vector<int64_t>{std::numeric_limits<int64_t>::max()},
-           DECIMAL(18, 6))});
-  auto result = evaluateIntervalAt(
-      "try(make_interval(c0, c1, c2, c3, c4, c5, c6))", data);
+  auto result = evaluateIntervalAt("make_interval(c0, c1, c2)", data);
   EXPECT_FALSE(result.has_value());
 }
 
@@ -209,7 +192,7 @@ TEST_F(MakeIntervalTest, monthsAddOverflowReturnsNull) {
   auto data = makeRowVector(
       {makeFlatVector<int32_t>({1}),
        makeFlatVector<int32_t>({std::numeric_limits<int32_t>::max()})});
-  auto result = evaluateIntervalAt("try(make_interval(c0, c1))", data);
+  auto result = evaluateIntervalAt("make_interval(c0, c1)", data);
   EXPECT_FALSE(result.has_value());
 }
 
@@ -220,42 +203,39 @@ TEST_F(MakeIntervalTest, daysAddOverflowReturnsNull) {
        makeFlatVector<int32_t>({0}),
        makeFlatVector<int32_t>({1}),
        makeFlatVector<int32_t>({std::numeric_limits<int32_t>::max()})});
-  auto result = evaluateIntervalAt("try(make_interval(c0, c1, c2, c3))", data);
+  auto result = evaluateIntervalAt("make_interval(c0, c1, c2, c3)", data);
   EXPECT_FALSE(result.has_value());
 }
 
-TEST_F(MakeIntervalTest, microsMinsMicrosAddOverflowReturnsNull) {
-  // secs = INT64_MAX, hours = 0, mins = 1 → INT64_MAX + 60000000 overflows.
+TEST_F(MakeIntervalTest, validMicrosecondBoundaries) {
+  // All fields, including seconds, stay within their declared input types.
+  constexpr auto maxInt = std::numeric_limits<int32_t>::max();
+  constexpr auto minInt = std::numeric_limits<int32_t>::min();
+  constexpr int64_t maxSeconds = 999'999'999'999'999'999;
   auto data = makeRowVector(
-      {makeFlatVector<int32_t>({0}),
-       makeFlatVector<int32_t>({0}),
-       makeFlatVector<int32_t>({0}),
-       makeFlatVector<int32_t>({0}),
-       makeFlatVector<int32_t>({0}),
-       makeFlatVector<int32_t>({1}),
-       makeFlatVector(
-           std::vector<int64_t>{std::numeric_limits<int64_t>::max()},
-           DECIMAL(18, 6))});
-  auto result = evaluateIntervalAt(
-      "try(make_interval(c0, c1, c2, c3, c4, c5, c6))", data);
-  EXPECT_FALSE(result.has_value());
+      {makeFlatVector<int32_t>({0, 0}),
+       makeFlatVector<int32_t>({0, 0}),
+       makeFlatVector<int32_t>({0, 0}),
+       makeFlatVector<int32_t>({0, 0}),
+       makeFlatVector<int32_t>({maxInt, minInt}),
+       makeFlatVector<int32_t>({maxInt, minInt}),
+       makeFlatVector<int64_t>({maxSeconds, -maxSeconds}, DECIMAL(18, 6))});
+  auto result = evaluate("make_interval(c0, c1, c2, c3, c4, c5, c6)", data);
+  facebook::velox::test::assertEqualVectors(
+      makeFlatVector<int128_t>(
+          {
+              CalendarInterval(0, 0, 8'859'790'148'019'999'999).pack(),
+              CalendarInterval(0, 0, -8'859'790'151'679'999'999).pack(),
+          },
+          CALENDAR_INTERVAL()),
+      result);
 }
 
-TEST_F(MakeIntervalTest, microsAssociativityMatchesSpark) {
-  // Verify: hours=1, mins=-60, secs=INT64_MAX
-  // Spark order: INT64_MAX + (1*3600000000) → overflow → null
+TEST_F(MakeIntervalTest, intermediateOverflowMatchesSpark) {
+  // The final sum fits, but Spark checks years*12 before adding months.
   auto data = makeRowVector(
-      {makeFlatVector<int32_t>({0}),
-       makeFlatVector<int32_t>({0}),
-       makeFlatVector<int32_t>({0}),
-       makeFlatVector<int32_t>({0}),
-       makeFlatVector<int32_t>({1}),
-       makeFlatVector<int32_t>({-60}),
-       makeFlatVector(
-           std::vector<int64_t>{std::numeric_limits<int64_t>::max()},
-           DECIMAL(18, 6))});
-  auto result = evaluateIntervalAt(
-      "try(make_interval(c0, c1, c2, c3, c4, c5, c6))", data);
+      {makeFlatVector<int32_t>({178'956'971}), makeFlatVector<int32_t>({-12})});
+  auto result = evaluateIntervalAt("make_interval(c0, c1)", data);
   EXPECT_FALSE(result.has_value());
 }
 
@@ -276,6 +256,9 @@ TEST_F(MakeIntervalTest, multipleRows) {
 }
 
 TEST_F(MakeIntervalTest, overflowWithTryReturnsNull) {
+  queryCtx_->testingOverrideConfigUnsafe({
+      {SparkQueryConfig::qualify(SparkQueryConfig::kAnsiEnabled), "true"},
+  });
   // years=178956971 → overflow
   auto data = makeRowVector(
       {makeFlatVector<int32_t>({178956971}),
@@ -291,6 +274,9 @@ TEST_F(MakeIntervalTest, overflowWithTryReturnsNull) {
 }
 
 TEST_F(MakeIntervalTest, overflowWithoutTryThrows) {
+  queryCtx_->testingOverrideConfigUnsafe({
+      {SparkQueryConfig::qualify(SparkQueryConfig::kAnsiEnabled), "true"},
+  });
   // Overflow without try() throws (ANSI mode behavior).
   auto data = makeRowVector(
       {makeFlatVector<int32_t>({178956971}),
@@ -345,6 +331,51 @@ TEST_F(MakeIntervalTest, nullInputReturnsNull) {
   auto result3 =
       evaluateIntervalAt("make_interval(c0, c1, c2, c3, c4, c5, c6)", data3);
   EXPECT_FALSE(result3.has_value());
+}
+
+TEST_F(MakeIntervalTest, mixedValidOverflowAndNull) {
+  auto data = makeRowVector({
+      makeNullableFlatVector<int32_t>(
+          {1, 178'956'971, std::nullopt, -178'956'971, -1}),
+  });
+  auto expected = makeNullableFlatVector<int128_t>(
+      {CalendarInterval(12, 0, 0).pack(),
+       std::nullopt,
+       std::nullopt,
+       std::nullopt,
+       CalendarInterval(-12, 0, 0).pack()},
+      CALENDAR_INTERVAL());
+  for (const bool ansi : {false, true}) {
+    queryCtx_->testingOverrideConfigUnsafe({
+        {SparkQueryConfig::qualify(SparkQueryConfig::kAnsiEnabled),
+         ansi ? "true" : "false"},
+    });
+    facebook::velox::test::assertEqualVectors(
+        expected,
+        evaluate(ansi ? "try(make_interval(c0))" : "make_interval(c0)", data));
+    if (ansi) {
+      VELOX_ASSERT_THROW(
+          evaluate("make_interval(c0)", data),
+          "Integer overflow in make_interval");
+    }
+  }
+}
+
+TEST_F(MakeIntervalTest, rejectsInvalidSecondsSignature) {
+  auto testSeconds = [&](const VectorPtr& seconds) {
+    auto zeros = makeFlatVector<int32_t>({0});
+    return evaluate(
+        "make_interval(c0, c0, c0, c0, c0, c0, c1)",
+        makeRowVector({zeros, seconds}));
+  };
+  for (const auto& type : {DECIMAL(8, 6), DECIMAL(18, 5)}) {
+    VELOX_ASSERT_THROW(
+        testSeconds(makeFlatVector<int64_t>({1}, type)),
+        "Scalar function signature is not supported");
+  }
+  VELOX_ASSERT_THROW(
+      testSeconds(makeFlatVector<int128_t>({1}, DECIMAL(38, 6))),
+      "Scalar function signature is not supported");
 }
 
 } // namespace

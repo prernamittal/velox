@@ -12,14 +12,33 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-add_executable(velox_spark_types_test CalendarIntervalTest.cpp)
+add_executable(velox_spark_types_test CalendarIntervalTest.cpp CalendarIntervalInteropTest.cpp)
 
 add_test(velox_spark_types_test velox_spark_types_test)
 
 target_link_libraries(
   velox_spark_types_test
   velox_spark_types
+  velox_spark_type_registration
+  velox_spark_arrow_types
+  velox_vector_test_lib
+  velox_expression
   velox_type
+  GTest::gtest
+  GTest::gtest_main
+)
+
+add_executable(velox_spark_types_registration_test CalendarIntervalRegistrationTest.cpp)
+
+add_test(velox_spark_types_registration_test velox_spark_types_registration_test)
+
+target_link_libraries(
+  velox_spark_types_registration_test
+  velox_spark_types
+  velox_spark_type_registration
+  velox_row_fast
+  velox_arrow_bridge
+  velox_vector_test_lib
   GTest::gtest
   GTest::gtest_main
 )

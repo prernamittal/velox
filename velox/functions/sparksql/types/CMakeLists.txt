@@ -14,7 +14,18 @@
 
 velox_add_library(velox_spark_types CalendarInterval.cpp HEADERS CalendarInterval.h)
 
-velox_link_libraries(velox_spark_types fmt::fmt Folly::folly)
+velox_link_libraries(velox_spark_types velox_type fmt::fmt Folly::folly)
+
+velox_add_library(velox_spark_type_registration CalendarIntervalRegistration.cpp)
+velox_link_libraries(
+  velox_spark_type_registration
+  velox_spark_types
+  velox_expression
+  velox_row_fast
+)
+
+velox_add_library(velox_spark_arrow_types CalendarIntervalArrow.cpp)
+velox_link_libraries(velox_spark_arrow_types velox_spark_types velox_arrow_bridge)
 
 if(VELOX_BUILD_TESTING)
   add_subdirectory(tests)
