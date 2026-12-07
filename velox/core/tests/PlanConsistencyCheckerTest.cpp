@@ -112,27 +112,27 @@ TEST_F(PlanConsistencyCheckerTest, project) {
     ASSERT_NO_THROW(PlanConsistencyChecker::check(projectNode));
   }
 
-  {
-    // Duplicate output name in the root ProjectNode is allowed. This is used to
-    // apply user-specified column aliases (e.g. SELECT 1 AS x, 2 AS x).
+  for (const auto& names :
+       std::vector<std::vector<std::string>>{{"a", "a", "c"}, {"", "b", "c"}}) {
+    SCOPED_TRACE(names.front());
+    // The root ProjectNode may apply empty or duplicate user-specified aliases.
     auto projectNode = std::make_shared<ProjectNode>(
         nextId(),
-        std::vector<std::string>{"a", "a", "c"},
+        names,
         std::vector<TypedExprPtr>{Lit(true), Lit(1), Lit(0.1)},
         valuesNode);
     ASSERT_NO_THROW(PlanConsistencyChecker::check(projectNode));
 
-    // Duplicate output name in a non-root ProjectNode is not allowed.
     auto outputProject = std::make_shared<ProjectNode>(
         nextId(),
-        std::vector<std::string>{"x", "y", "z"},
-        std::vector<TypedExprPtr>{
-            Col(BOOLEAN(), "a"), Col(BOOLEAN(), "a"), Col(DOUBLE(), "c")},
+        std::vector<std::string>{"output"},
+        std::vector<TypedExprPtr>{Lit(true)},
         projectNode);
 
     VELOX_ASSERT_THROW(
         PlanConsistencyChecker::check(outputProject),
-        "Duplicate output column: a");
+        names.front().empty() ? "Output column name cannot be empty"
+                              : "Duplicate output column: a");
   }
 
   // Wrong column name.
@@ -181,6 +181,84 @@ TEST_F(PlanConsistencyCheckerTest, parallelProject) {
   VELOX_ASSERT_THROW(
       PlanConsistencyChecker::check(makeParallelProject({"a", "a"}, {})),
       "Duplicate output column: a");
+}
+
+TEST_F(PlanConsistencyCheckerTest, outputNames) {
+  auto input =
+      std::make_shared<ExchangeNode>(nextId(), ROW("x", BIGINT()), "Presto");
+  const auto makeNodes = [&](const std::string& outputName) {
+    std::vector<PlanNodePtr> nodes{
+        std::make_shared<ExchangeNode>(
+            nextId(), ROW({"x", outputName}, BIGINT()), "Presto"),
+        std::make_shared<AssignUniqueIdNode>(nextId(), outputName, input),
+        std::make_shared<RowNumberNode>(
+            nextId(),
+            std::vector<FieldAccessTypedExprPtr>{},
+            outputName,
+            std::nullopt,
+            input),
+        std::make_shared<TopNRowNumberNode>(
+            nextId(),
+            TopNRowNumberNode::RankFunction::kRowNumber,
+            std::vector<FieldAccessTypedExprPtr>{},
+            std::vector<FieldAccessTypedExprPtr>{Col(BIGINT(), "x")},
+            std::vector<SortOrder>{kAscNullsFirst},
+            outputName,
+            10,
+            /*partial=*/false,
+            input),
+        std::make_shared<WindowNode>(
+            nextId(),
+            std::vector<FieldAccessTypedExprPtr>{},
+            std::vector<FieldAccessTypedExprPtr>{},
+            std::vector<SortOrder>{},
+            std::vector<std::string>{outputName},
+            std::vector<WindowNode::Function>{
+                {.functionCall =
+                     std::make_shared<CallTypedExpr>(BIGINT(), "row_number"),
+                 .frame =
+                     {WindowNode::WindowType::kRows,
+                      WindowNode::BoundType::kUnboundedPreceding,
+                      nullptr,
+                      WindowNode::BoundType::kCurrentRow,
+                      nullptr},
+                 .ignoreNulls = false}},
+            /*inputsSorted=*/false,
+            input)};
+    // MarkDistinct rejects empty marker names during construction.
+    if (!outputName.empty()) {
+      nodes.push_back(
+          std::make_shared<MarkDistinctNode>(
+              nextId(),
+              outputName,
+              std::vector<FieldAccessTypedExprPtr>{Col(BIGINT(), "x")},
+              input));
+    }
+    return nodes;
+  };
+
+  for (const auto& outputName : std::vector<std::string>{"added", "x", ""}) {
+    SCOPED_TRACE(outputName);
+    for (const auto& node : makeNodes(outputName)) {
+      SCOPED_TRACE(node->name());
+      PlanNodePtr project = std::make_shared<ProjectNode>(
+          nextId(),
+          std::vector<std::string>{"output"},
+          std::vector<TypedExprPtr>{Lit(true)},
+          node);
+      for (const auto& plan : {node, project}) {
+        SCOPED_TRACE(plan->name());
+        if (outputName == "added") {
+          ASSERT_NO_THROW(PlanConsistencyChecker::check(plan));
+        } else {
+          VELOX_ASSERT_THROW(
+              PlanConsistencyChecker::check(plan),
+              outputName.empty() ? "Output column name cannot be empty"
+                                 : "Duplicate output column: x");
+        }
+      }
+    }
+  }
 }
 
 TEST_F(PlanConsistencyCheckerTest, aggregation) {
@@ -404,6 +482,44 @@ TEST_F(PlanConsistencyCheckerTest, fixedPoint) {
 
   VELOX_ASSERT_THROW(
       PlanConsistencyChecker::check(fixedPoint), "Field not found: missing");
+
+  {
+    const auto schema = ROW({"x", "y"}, BIGINT());
+    const auto makeFixedPoint = [&](const PlanNodePtr& initialPlan) {
+      return std::make_shared<FixedPointNode>(
+          nextId(),
+          std::vector<StateDeclarationPtr>{
+              std::make_shared<VectorStateDeclaration>(
+                  "n", schema, initialPlan, /*append=*/false)},
+          std::vector<PlanNodePtr>{std::make_shared<StateSourceNode>(
+              nextId(), "n", schema, /*delta=*/false)},
+          ConvergenceConfig{
+              .maxIterations = 1, .errorWhenMaxIterationReached = false},
+          "n");
+    };
+
+    for (const auto& names : std::vector<std::vector<std::string>>{
+             {"x", "y"}, {"x", "x"}, {"", "y"}}) {
+      auto initialPlan = std::make_shared<ExchangeNode>(
+          nextId(), ROW(names, BIGINT()), "Presto");
+      if (names == schema->names()) {
+        ASSERT_NO_THROW(
+            PlanConsistencyChecker::check(makeFixedPoint(initialPlan)));
+      } else {
+        VELOX_ASSERT_THROW(
+            PlanConsistencyChecker::check(makeFixedPoint(initialPlan)),
+            names.front().empty() ? "Output column name cannot be empty"
+                                  : "Duplicate output column: x");
+      }
+
+      auto project = std::make_shared<ProjectNode>(
+          nextId(),
+          names,
+          std::vector<TypedExprPtr>{Lit(int64_t{1}), Lit(int64_t{2})},
+          std::make_shared<ValuesNode>(nextId(), std::vector<RowVectorPtr>{}));
+      ASSERT_NO_THROW(PlanConsistencyChecker::check(makeFixedPoint(project)));
+    }
+  }
 }
 
 // Plan node ids are unique across the whole plan, the plans a fixed point runs
