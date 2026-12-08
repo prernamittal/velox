@@ -16,22 +16,21 @@
 #include "velox/functions/sparksql/types/CalendarInterval.h"
 
 #include "velox/common/base/tests/GTestUtils.h"
-#include "velox/core/Expressions.h"
 #include "velox/expression/CastExpr.h"
-#include "velox/expression/Expr.h"
 #include "velox/expression/SpecialFormRegistry.h"
+#include "velox/functions/prestosql/tests/CastBaseTest.h"
 #include "velox/functions/sparksql/types/CalendarIntervalRegistration.h"
-#include "velox/vector/tests/utils/VectorTestBase.h"
 
 namespace facebook::velox {
 namespace {
 
-class CalendarIntervalInteropTest : public testing::Test,
-                                    public test::VectorTestBase {
+class CalendarIntervalInteropTest : public functions::test::CastBaseTest {
  protected:
-  static void SetUpTestSuite() {
+  static void SetUpTestCase() {
     memory::MemoryManager::testingSetInstance(memory::MemoryManager::Options{});
     registerCalendarIntervalType();
+    exec::registerFunctionCallToSpecialForm(
+        "cast", std::make_unique<exec::CastCallToSpecialForm>());
   }
 };
 
@@ -57,41 +56,18 @@ TEST_F(CalendarIntervalInteropTest, customCast) {
       result);
   VELOX_ASSERT_RUNTIME_THROW(
       cast->castFrom(*values, context, rows, BIGINT(), result),
-      "Cast from INTERVAL to BIGINT is not supported");
+      "Unsupported cast from INTERVAL to: BIGINT");
   VELOX_ASSERT_RUNTIME_THROW(
       cast->castTo(*result, context, rows, CALENDAR_INTERVAL(), result),
-      "to INTERVAL is not supported");
+      "Unsupported cast to INTERVAL from: VARCHAR");
 }
 
 TEST_F(CalendarIntervalInteropTest, registeredCast) {
-  exec::registerFunctionCallToSpecialForm(
-      "cast", std::make_unique<exec::CastCallToSpecialForm>());
-  auto values = makeNullableFlatVector<int128_t>(
-      {CalendarInterval(14, -5, 3'000'001).pack(), std::nullopt},
-      CALENDAR_INTERVAL());
-  const auto evaluateCast = [&](const VectorPtr& column, const TypePtr& type) {
-    auto input = makeRowVector({"c0"}, {column});
-    auto field =
-        std::make_shared<core::FieldAccessTypedExpr>(column->type(), "c0");
-    auto cast = std::make_shared<core::CastTypedExpr>(type, field, false);
-    auto queryCtx = core::QueryCtx::Builder().build();
-    core::ExecCtx execCtx(pool(), queryCtx.get());
-    exec::ExprSet expressions({cast}, &execCtx);
-    exec::EvalCtx context(&execCtx, &expressions, input.get());
-    std::vector<VectorPtr> results(1);
-    expressions.eval(SelectivityVector(input->size()), context, results);
-    return results[0];
-  };
-  const auto expected = makeNullableFlatVector<std::string>(
-      {"1 years 2 months -5 days 3.000001 seconds", std::nullopt});
-  test::assertEqualVectors(expected, evaluateCast(values, VARCHAR()));
-  auto indices = makeIndices({1, 0, 1, 0});
-  auto dictionary = BaseVector::wrapInDictionary(nullptr, indices, 4, values);
-  test::assertEqualVectors(
-      BaseVector::wrapInDictionary(nullptr, indices, 4, expected),
-      evaluateCast(dictionary, VARCHAR()));
+  auto values = makeFlatVector<int128_t>(
+      {CalendarInterval(0, 0, 0).pack()}, CALENDAR_INTERVAL());
   VELOX_ASSERT_THROW(
-      evaluateCast(dictionary, BIGINT()), "Cannot cast INTERVAL to BIGINT");
+      evaluateCast(CALENDAR_INTERVAL(), BIGINT(), makeRowVector({values})),
+      "Cannot cast INTERVAL to BIGINT");
 }
 
 } // namespace

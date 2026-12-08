@@ -91,6 +91,12 @@ TEST_F(CalendarIntervalTest, toString) {
         std::numeric_limits<int64_t>::min()},
        "-178956970 years -8 months -2147483648 days "
        "-2562047788 hours -54.775808 seconds"},
+      // Include all six components at their widest, not just numeric limits.
+      {{std::numeric_limits<int32_t>::min() + 9,
+        std::numeric_limits<int32_t>::min(),
+        std::numeric_limits<int64_t>::min() + 60'000'000},
+       "-178956969 years -11 months -2147483648 days "
+       "-2562047787 hours -59 minutes -54.775808 seconds"},
   };
   for (const auto& [interval, expected] : cases) {
     SCOPED_TRACE(expected);

@@ -30,8 +30,7 @@ class CalendarIntervalCastOperator final : public exec::CastOperator {
       const SelectivityVector& /*rows*/,
       const TypePtr& /*resultType*/,
       VectorPtr& /*result*/) const override {
-    VELOX_FAIL(
-        "Cast from {} to INTERVAL is not supported", input.type()->toString());
+    VELOX_FAIL("Unsupported cast to INTERVAL from: {}", input.type());
   }
 
   void castFrom(
@@ -42,8 +41,8 @@ class CalendarIntervalCastOperator final : public exec::CastOperator {
       VectorPtr& result) const override {
     VELOX_CHECK(
         resultType->isVarchar(),
-        "Cast from INTERVAL to {} is not supported",
-        resultType->toString());
+        "Unsupported cast from INTERVAL to: {}",
+        resultType);
     context.ensureWritable(rows, resultType, result);
     auto* output = result->asFlatVector<StringView>();
     const auto* intervals = input.as<SimpleVector<int128_t>>();

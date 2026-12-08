@@ -22,9 +22,11 @@
 namespace facebook::velox {
 
 namespace {
+
 constexpr int64_t kMicrosPerSecond = 1'000'000L;
 constexpr int64_t kMicrosPerMinute = 60 * kMicrosPerSecond;
 constexpr int64_t kMicrosPerHour = 60 * kMicrosPerMinute;
+
 } // namespace
 
 std::string CalendarInterval::toString() const {

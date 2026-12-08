@@ -1886,14 +1886,21 @@ TEST_F(SparkCastExprTest, calendarIntervalToString) {
     setAnsiSupport(ansiEnabled);
     testCast(
         makeNullableFlatVector<int128_t>(
-            {CalendarInterval(14, -5, -3'723'000'001).pack(),
+            {CalendarInterval(
+                 std::numeric_limits<int32_t>::min() + 9,
+                 std::numeric_limits<int32_t>::min(),
+                 std::numeric_limits<int64_t>::min() + 60'000'000)
+                 .pack(),
+             CalendarInterval(14, -5, -3'723'000'001).pack(),
              CalendarInterval(0, 0, 0).pack(),
              CalendarInterval(0, 0, 1).pack(),
              CalendarInterval(0, 0, -1).pack(),
              std::nullopt},
             CALENDAR_INTERVAL()),
         makeNullableFlatVector<std::string>(
-            {"1 years 2 months -5 days -1 hours -2 minutes -3.000001 seconds",
+            {"-178956969 years -11 months -2147483648 days "
+             "-2562047787 hours -59 minutes -54.775808 seconds",
+             "1 years 2 months -5 days -1 hours -2 minutes -3.000001 seconds",
              "0 seconds",
              "0.000001 seconds",
              "-0.000001 seconds",
