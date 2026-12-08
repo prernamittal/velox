@@ -37,14 +37,15 @@ class Checker : public PlanNodeVisitor {
   // Checks 'plan', a whole plan or one nested in a FixedPointNode.
   static void checkPlan(
       const PlanNodePtr& plan,
-      folly::F14FastSet<PlanNodeId>& ids) {
+      folly::F14FastSet<PlanNodeId>& ids,
+      bool isTopLevel) {
     ExceptionContextSetter exceptionContext(
         {planNodeMessage, (void*)plan.get()});
     PlanNodeVisitorContext ctx;
     Checker checker{ids};
     checker.recordId(*plan);
-    // The root ProjectNode may apply empty or duplicate user-specified aliases.
-    if (!plan->is<ProjectNode>()) {
+    // Only the top-level ProjectNode returns user-specified column aliases.
+    if (!isTopLevel || !plan->is<ProjectNode>()) {
       verifyOutputNames(*plan);
     }
     plan->accept(checker, ctx);
@@ -315,7 +316,7 @@ class Checker : public PlanNodeVisitor {
     // A fixed point has no sources: it runs nested plans, each a plan of its
     // own.
     for (const auto& plan : node.nestedPlans()) {
-      checkPlan(plan, ids_);
+      checkPlan(plan, ids_, /*isTopLevel=*/false);
     }
   }
 
@@ -413,6 +414,6 @@ class Checker : public PlanNodeVisitor {
 
 void PlanConsistencyChecker::check(const core::PlanNodePtr& plan) {
   folly::F14FastSet<PlanNodeId> ids;
-  Checker::checkPlan(plan, ids);
+  Checker::checkPlan(plan, ids, /*isTopLevel=*/true);
 }
 }; // namespace facebook::velox::core
