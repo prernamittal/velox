@@ -56,14 +56,7 @@ struct CalendarInterval {
         static_cast<int64_t>(HugeInt::upper(packed)));
   }
 
-  bool operator==(const CalendarInterval& other) const {
-    return months == other.months && days == other.days &&
-        microseconds == other.microseconds;
-  }
-
-  bool operator!=(const CalendarInterval& other) const {
-    return !(*this == other);
-  }
+  bool operator==(const CalendarInterval& other) const = default;
 
   /// Formats space-separated "<value> <unit>" pairs in years, months, days,
   /// hours, minutes and seconds order. Splits months into years and months,
