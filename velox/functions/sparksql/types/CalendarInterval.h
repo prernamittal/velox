@@ -75,8 +75,8 @@ struct CalendarInterval {
   /// Bounds the formatted size, including signs, units and fractional seconds.
   static constexpr int32_t kMaxStringSize = 96;
 
-  /// Writes to a buffer of at least kMaxStringSize bytes and returns the number
-  /// of bytes written, without a terminating null.
+  /// Writes to a buffer of at least kMaxStringSize bytes and returns the length
+  /// of the formatted text, without a terminating null.
   int32_t toString(char* buffer) const;
 };
 
