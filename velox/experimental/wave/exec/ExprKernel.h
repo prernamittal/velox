@@ -131,10 +131,20 @@ struct WaveShared {
   int16_t nthBlock;
   int16_t streamIdx;
 
+  // Sequence number of the launch in its wave, see KernelParams.
+  int32_t launchSeq;
+
+  // See KernelParams.
+  int32_t* retryPending;
+
   // Scratch data area. Size depends on shared memory size for instructions.
   // Align 8.
   int64_t data;
 };
+
+/// Start label of a branch of a continue launch that has nothing to do. Must
+/// fit WaveShared::startLabel.
+constexpr int16_t kSkipBranch = 0x7fff;
 
 /// Parameters for a Wave kernel. All pointers are device side readable.
 struct KernelParams {
@@ -160,6 +170,15 @@ struct KernelParams {
   // the status return block for each TB. The subscript is blockIdx.x -
   // (blockBase[blockIdx.x] / kBlockSize). Shared between all programs.
   BlockStatus* status{nullptr};
+
+  // 0, or the 'launchSeq' of the first kernel of the wave that has rows to
+  // retry for space. A kernel with a higher 'launchSeq' then does nothing;
+  // it is launched again after the retry. Blocks of the failing kernel itself
+  // run normally.
+  int32_t* retryPending{nullptr};
+
+  // Sequence number of the launch in its wave, from 1.
+  int32_t launchSeq{0};
 
   // Address of global states like hash tables. Subscript is 'programIdx' and
   // next subscript is state id in the instruction.
@@ -191,11 +210,25 @@ struct HashJoinExpandGridStatus {
   int32_t pad{0};
 };
 
+/// Join types of a Wave hash join. core::JoinType is not available in device
+/// code.
+enum class WaveJoinType : int8_t {
+  kInner,
+  kLeft,
+};
+
 /// Tracks the state of a hash join probe between batches of output. Needed when
 /// the join increases cardinality.
 struct HashJoinExpandBlockStatus {
   /// The next row in the hash table to look at. nullptr if all hits produced.
   void* next[kBlockSize];
+
+  /// Left join: 1 if the probe row of the lane has given all its rows.
+  uint8_t done[kBlockSize];
+
+  /// Left join: 1 if a build row passed the filter for the probe row of the
+  /// lane. If none did, the probe row gives a row of nulls at its end.
+  uint8_t anyHit[kBlockSize];
 };
 
 // Shared memory resident state for hash join expand.
