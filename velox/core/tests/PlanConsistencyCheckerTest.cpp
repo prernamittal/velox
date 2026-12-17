@@ -200,8 +200,8 @@ TEST_F(PlanConsistencyCheckerTest, parallelProject) {
 }
 
 TEST_F(PlanConsistencyCheckerTest, outputNames) {
-  auto input =
-      std::make_shared<ExchangeNode>(nextId(), ROW("x", BIGINT()), "Presto");
+  auto input = std::make_shared<ExchangeNode>(
+      nextId(), ROW("x", BIGINT()), ShuffleOptions{.serdeKind = "Presto"});
   const auto makeWindow = [&](const std::string& outputName) {
     return std::make_shared<WindowNode>(
         nextId(),
@@ -526,7 +526,9 @@ TEST_F(PlanConsistencyCheckerTest, fixedPoint) {
   {
     SCOPED_TRACE("An initial Exchange root cannot have duplicate names.");
     auto initialPlan = std::make_shared<ExchangeNode>(
-        nextId(), ROW({"x", "x"}, BIGINT()), "Presto");
+        nextId(),
+        ROW({"x", "x"}, BIGINT()),
+        ShuffleOptions{.serdeKind = "Presto"});
     VELOX_ASSERT_THROW(
         PlanConsistencyChecker::check(
             makeFixedPoint(initialPlan, makeStateSource())),
@@ -536,7 +538,9 @@ TEST_F(PlanConsistencyCheckerTest, fixedPoint) {
   {
     SCOPED_TRACE("An initial Exchange root cannot have empty names.");
     auto initialPlan = std::make_shared<ExchangeNode>(
-        nextId(), ROW({"", "y"}, BIGINT()), "Presto");
+        nextId(),
+        ROW({"", "y"}, BIGINT()),
+        ShuffleOptions{.serdeKind = "Presto"});
     VELOX_ASSERT_THROW(
         PlanConsistencyChecker::check(
             makeFixedPoint(initialPlan, makeStateSource())),
